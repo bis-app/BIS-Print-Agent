@@ -281,8 +281,8 @@ nmcli general permissions
 
 Die IP im `nc`-Beispiel ist die des Druckers. In der Berechtigungsliste
 muss `org.freedesktop.NetworkManager.settings.modify.system` auf `yes`
-stehen. Das gilt für die lokale Desktop-Sitzung, nicht für ein reines
-SSH-Login. Fehlt das Recht, meldet die Oberfläche beim Speichern
+stehen. `install-pi.sh` legt dafür eine Polkit-Regel für den
+Desktop-Benutzer an. Fehlt das Recht trotzdem, meldet die Oberfläche
 „Keine Berechtigung, das Netzwerk zu ändern.“ Der Druck selbst läuft
 trotzdem, solange der Pi den Server und die Drucker erreicht.
 
@@ -343,6 +343,6 @@ nach und startet das Fenster neu, wenn eine Desktop-Sitzung läuft. Sonst
 | Herzschlag bleibt aus | `curl -I` gegen die BIS-URL, Uhr mit `timedatectl` prüfen. |
 | Auftrag bleibt auf `leased` | Agent war weg. Nach 60 Sekunden setzt der Server den Auftrag auf `pending`. |
 | Auftrag auf `error` | Text unter `Adminbereich -> Druck-Queue`. „Erneut zustellen“ setzt ihn zurück. Drucker-IP und Port 9100 prüfen. |
-| Netzwerk lässt sich nicht speichern/laden | Am Gerät angemeldet sein, nicht nur per SSH. `nmcli general permissions` muss `settings.modify.system: yes` zeigen. |
+| Netzwerk lässt sich nicht speichern/laden | `nmcli general permissions` muss `settings.modify.system: yes` zeigen. Neu: `sudo bash install-pi.sh` (Polkit-Regel). Agent neu starten. |
 | Speichern: `Permission denied` auf `bis-print-agent.env` | Helfer fehlt oder sudoers. Neu: `sudo bash install-pi.sh`. Kontrolle: `sudo -n /usr/local/sbin/bis-print-agent-write-env` darf ohne Passwort laufen. |
 | `wpa_supplicant.conf` auf der SD wirkt nicht | Aktuelles Image nutzt NetworkManager. Werte in `bis-print-agent.env` setzen und in den Einstellungen **Laden**. |

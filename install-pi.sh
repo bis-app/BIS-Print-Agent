@@ -94,6 +94,19 @@ printf '%s ALL=(root) NOPASSWD: %s\n' "$APP_USER" "$WRITE_ENV" >"$SUDOERS"
 chmod 440 "$SUDOERS"
 visudo -cf "$SUDOERS"
 
+# Netzwerk speichern ohne aktive Polkit-Sitzung (Autostart / Neustart per SSH).
+POLKIT_RULES="/etc/polkit-1/rules.d"
+if [ -d "$POLKIT_RULES" ]; then
+    cat >"$POLKIT_RULES/49-bis-print-agent.rules" <<EOF
+polkit.addRule(function(action, subject) {
+    if (subject.user == "$APP_USER" &&
+        action.id.indexOf("org.freedesktop.NetworkManager.") === 0) {
+        return polkit.Result.YES;
+    }
+});
+EOF
+fi
+
 chmod +x "$PREFIX/bis-print-agent-start.sh"
 chown -R "$APP_USER:" "$PREFIX"
 
@@ -124,11 +137,17 @@ while [ "$i" -lt 10 ]; do
 done
 
 xauth="$APP_HOME/.Xauthority"
+runtime="/run/user/$(id -u "$APP_USER")"
 if [ -f "$xauth" ]; then
     # Eigene Shell, damit das Fenster nach dem Ende dieses Skripts weiterlaeuft.
+    # XDG_RUNTIME_DIR und D-Bus, damit nmcli Polkit in der Desktop-Sitzung sieht.
     sudo -u "$APP_USER" bash -c \
-        'export DISPLAY=:0 XAUTHORITY="$1"; nohup "$2" >/dev/null 2>&1 & disown' \
-        bash "$xauth" "$PREFIX/bis-print-agent-start.sh"
+        'export DISPLAY=:0 XAUTHORITY="$1" XDG_RUNTIME_DIR="$2";
+         if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "$2/bus" ]; then
+           export DBUS_SESSION_BUS_ADDRESS="unix:path=$2/bus"
+         fi
+         nohup "$3" >/dev/null 2>&1 & disown' \
+        bash "$xauth" "$runtime" "$PREFIX/bis-print-agent-start.sh"
     echo "Fenster wird in der Desktop-Sitzung gestartet."
 else
     echo "Keine X-Sitzung gefunden. Der Autostart oeffnet das Fenster beim naechsten Login."
