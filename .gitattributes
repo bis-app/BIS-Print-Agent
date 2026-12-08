@@ -1,0 +1,5 @@
+*.sh text eol=lf
+kiosk/xinitrc text eol=lf
+kiosk/profile-startx.sh text eol=lf
+bis-print-agent-write-env text eol=lf
+release/bis-print-agent-write-env text eol=lf
