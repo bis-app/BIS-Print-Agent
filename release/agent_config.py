@@ -229,6 +229,55 @@ def _network_updates(state: NetworkState, password: str | None) -> dict[str, str
     return updates
 
 
+def _write_env_via_sudo(path: Path, text: str) -> None:
+    """Auf der Boot-Partition schreibt root (sudo -n) die Datei."""
+    import subprocess
+    import tempfile
+
+    helper = Path('/usr/local/sbin/bis-print-agent-write-env')
+    if not helper.is_file():
+        raise PermissionError(f'[Errno 13] Permission denied: {path}')
+    fd, tmp = tempfile.mkstemp(prefix='bis-print-agent.env.', dir='/tmp')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as handle:
+            handle.write(text)
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        result = subprocess.run(
+            ['sudo', '-n', str(helper), tmp, str(path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout or '').strip()
+            raise PermissionError(
+                f'[Errno 13] Permission denied: {path}'
+                + (f' ({detail})' if detail else '')
+            )
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+
+
+def _write_env_file(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.write_text(text, encoding='utf-8')
+    except PermissionError:
+        _write_env_via_sudo(path, text)
+        return
+    if os.name != 'nt':
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
+
+
 def _update_env_keys(path: Path, updates: dict[str, str], preferred_order: tuple[str, ...] = ()) -> None:
     for value in updates.values():
         if '\n' in value or '\r' in value:
@@ -253,13 +302,7 @@ def _update_env_keys(path: Path, updates: dict[str, str], preferred_order: tuple
         out.append('')
     for key in missing:
         out.append(f'{key}={_quote_env(updates[key])}')
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text('\n'.join(out) + '\n', encoding='utf-8')
-    if os.name != 'nt':
-        try:
-            path.chmod(0o600)
-        except OSError:
-            pass
+    _write_env_file(path, '\n'.join(out) + '\n')
 
 
 def save_connection(path: Path, base_url: str, token: str) -> None:

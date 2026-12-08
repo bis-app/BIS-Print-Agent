@@ -1,0 +1,30 @@
+#!/bin/sh
+# Schreibt die Agent-Konfiguration auf die Boot-Partition (als root via sudo).
+# Aufruf: bis-print-agent-write-env <tmp-quelle> <ziel>
+set -eu
+
+src="${1:-}"
+dst="${2:-}"
+
+case "$dst" in
+    /boot/firmware/bis-print-agent.env|/boot/bis-print-agent.env) ;;
+    *)
+        echo "ungueltiges Ziel: $dst" >&2
+        exit 1
+        ;;
+esac
+
+case "$src" in
+    /tmp/bis-print-agent.env.*) ;;
+    *)
+        echo "ungueltige Quelle: $src" >&2
+        exit 1
+        ;;
+esac
+
+if [ ! -f "$src" ]; then
+    echo "Quelle fehlt: $src" >&2
+    exit 1
+fi
+
+cp -- "$src" "$dst"
