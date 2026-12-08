@@ -138,6 +138,7 @@ class AgentWindow:
         self.font_b.configure(weight='bold', size=9)
         self.mode = 'lan'
         self._ssid = ''
+        self._seen_ssid = ''
         self._lan = IfConfig()
         self._wlan = IfConfig()
         self._seen_lan = IfConfig()
@@ -515,9 +516,24 @@ class AgentWindow:
             self._seen_lan = state.lan
             self._seen_wlan = state.wlan
             self._ssid = state.ssid
+            self._seen_ssid = state.ssid
             self._fill_side()
         finally:
             self._filling = False
+
+    def _apply_state_for_save(self, password: str) -> NetworkState:
+        """Beim Speichern: unveraendertes WLAN ohne Passwort nicht neu verbinden."""
+        lan = self._lan
+        wlan = self._wlan
+        ssid = self._ssid
+        if (
+            not password
+            and wlan == self._seen_wlan
+            and ssid == self._seen_ssid
+        ):
+            wlan = IfConfig()
+            ssid = ''
+        return NetworkState(lan=lan, wlan=wlan, ssid=ssid)
 
     def _current_network_state(self) -> NetworkState:
         self._stash()
@@ -680,19 +696,21 @@ class AgentWindow:
             self._set_message('Token fehlt.', BAD)
             return
         self._stash()
-        state = NetworkState(lan=self._lan, wlan=self._wlan, ssid=self._ssid)
-        reason = self._validate_network(state)
+        persist_state = NetworkState(lan=self._lan, wlan=self._wlan, ssid=self._ssid)
+        password = self.pass_var.get()
+        apply_state = self._apply_state_for_save(password)
+        # Formular pruefen (inkl. Druckernetz+WLAN); Anwenden kann WLAN unveraendert lassen.
+        reason = self._validate_network(persist_state)
         if reason:
             self._set_message(reason, BAD)
             return
-        password = self.pass_var.get()
         persist_password = password if password else None
         self._set_net_busy(True)
         self._set_message('Wird gespeichert …', MUTED)
 
         def work():
             save_connection(self.context.env_path, url, token)
-            save_network(self.context.env_path, state, persist_password)
+            save_network(self.context.env_path, persist_state, persist_password)
             cfg = AgentConfig(
                 base_url=url,
                 token=token,
@@ -705,7 +723,7 @@ class AgentWindow:
             allowed, deny = self.context.backend.can_apply()
             if not allowed:
                 return deny, None
-            self.context.backend.apply(state, password)
+            self.context.backend.apply(apply_state, password)
             try:
                 fresh = self.context.backend.read()
             except NetworkError:
