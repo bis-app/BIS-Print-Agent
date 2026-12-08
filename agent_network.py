@@ -476,8 +476,7 @@ class NmcliBackend:
         allowed, reason = self.can_apply()
         if not allowed:
             raise NetworkError(reason)
-        if state.lan.printer_net and state.wlan.is_empty():
-            raise NetworkError('Für das Druckernetz braucht das WLAN einen Zugang.')
+        # Leere Seite = unveraendert lassen (kein Fehler bei Druckernetz ohne WLAN-Werte).
         devices = self._devices()
         eth = _first_device(devices, 'ethernet')
         wifi = _first_device(devices, 'wifi')
@@ -771,8 +770,7 @@ class WindowsBackend:
         allowed, reason = self.can_apply()
         if not allowed:
             raise NetworkError(reason)
-        if state.lan.printer_net and state.wlan.is_empty():
-            raise NetworkError('Für das Druckernetz braucht das WLAN einen Zugang.')
+        # Leere Seite = unveraendert lassen (kein Fehler bei Druckernetz ohne WLAN-Werte).
         adapters = self._adapters()
         eth = _pick_adapter(adapters, 'lan')
         wifi = _pick_adapter(adapters, 'wlan')

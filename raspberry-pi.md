@@ -288,11 +288,12 @@ trotzdem, solange der Pi den Server und die Drucker erreicht.
 Statische Adresse und WLAN stehen in `bis-print-agent.env` und werden in
 den Einstellungen mit **Laden** angewendet oder mit **Speichern**
 zurückgeschrieben. LAN und WLAN bleiben gleichzeitig aktiv. Leer (DHCP
-aus und keine IP) lässt den Anschluss unverändert. Ohne WLAN ist LAN der
-Anschluss ans Büro: DHCP oder IP, Maske, Gateway und DNS. Mit
-`LAN_PRINTER_NET=1` bzw. der Checkbox „Druckernetz“ ist LAN nur das Netz
-der Drucker am Pi (IP und Maske, keine Standardroute); WLAN trägt dann
-den Weg ins Büro. Der Zebra bekommt in diesem Netz eine feste Adresse,
+aus und keine IP) lässt den Anschluss unverändert — **Laden** wendet
+nur gesetzte Seiten an; fehlendes WLAN in der Datei lässt das bestehende
+WLAN unangetastet. Ohne WLAN ist LAN der Anschluss ans Büro: DHCP oder
+IP, Maske, Gateway und DNS. Mit `LAN_PRINTER_NET=1` bzw. der Checkbox
+„Druckernetz“ ist LAN nur das Netz der Drucker am Pi (IP und Maske, keine
+Standardroute); WLAN trägt dann den Weg ins Büro. Der Zebra bekommt in diesem Netz eine feste Adresse,
 als Gateway die LAN-Adresse des Pi. Im BIS steht dieselbe Drucker-IP.
 Der Server spricht den Drucker nicht selbst an. NAT ist nicht nötig.
 Dafür legt LAN das Profil `bis-lan` auf Ethernet und WLAN das Profil

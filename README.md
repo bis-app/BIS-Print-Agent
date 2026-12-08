@@ -159,7 +159,8 @@ Ist DHCP an, zeigen die Adressfelder die vom Netz erhaltenen Werte und
 lassen sich nicht ändern. Beide Anschlüsse bleiben aktiv; eine leere
 Seite wird nicht verbunden. Netzwerte koennen auch in der `.env`
 stehen (`WLAN_SSID`, `WLAN_PASSWORD`, `LAN_*`, …); **Laden** liest sie
-und wendet sie an. **Speichern** schreibt Zugang und Netz zurück in die
+und wendet nur gesetzte Seiten an (z. B. nur LAN lässt WLAN unverändert).
+**Speichern** schreibt Zugang und Netz zurück in die
 `.env` und setzt die Anschlüsse. Dafuer muss die App als Administrator
 gestartet werden. Ohne diese Rechte bleibt der Druck nutzbar, das
 Netzwerk wird nicht geaendert.

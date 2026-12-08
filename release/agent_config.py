@@ -161,6 +161,48 @@ def load_network_config(path: Path) -> NetworkFileConfig:
     )
 
 
+def lan_configured(cfg: IfConfig) -> bool:
+    """True, wenn die Env fuer LAN Werte zum Anwenden enthaelt."""
+    return not cfg.is_empty()
+
+
+def wlan_configured(cfg: IfConfig, ssid: str) -> bool:
+    """True, wenn die Env fuer WLAN anwendbare Werte enthaelt.
+
+    Nur WLAN_DHCP=1 ohne SSID/IP (wie in der Vorlage) gilt nicht als gesetzt.
+    """
+    if (ssid or '').strip():
+        return True
+    if cfg.is_empty():
+        return False
+    if cfg.dhcp and not (cfg.ip or '').strip():
+        return False
+    return True
+
+
+def merge_network_config(
+    loaded: NetworkFileConfig,
+    current: NetworkState,
+    current_password: str = '',
+) -> NetworkFileConfig:
+    """Nur gesetzte Seiten aus der Env uebernehmen; Rest bleibt unveraendert."""
+    use_lan = lan_configured(loaded.state.lan)
+    use_wlan = wlan_configured(loaded.state.wlan, loaded.state.ssid)
+    lan = loaded.state.lan if use_lan else current.lan
+    if use_wlan:
+        wlan = loaded.state.wlan
+        ssid = loaded.state.ssid.strip() or current.ssid
+        password = loaded.password if loaded.password else current_password
+    else:
+        wlan = current.wlan
+        ssid = current.ssid
+        password = current_password
+    return NetworkFileConfig(
+        state=NetworkState(lan=lan, wlan=wlan, ssid=ssid),
+        password=password,
+    )
+
+
 def _bool_env(value: bool) -> str:
     return '1' if value else '0'
 

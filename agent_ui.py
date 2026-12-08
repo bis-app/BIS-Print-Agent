@@ -11,9 +11,12 @@ from urllib.parse import urlparse
 from agent_config import (
     AgentConfig,
     is_base_url,
+    lan_configured,
     load_network_config,
+    merge_network_config,
     save_connection,
     save_network,
+    wlan_configured,
 )
 from agent_display import IdleBlank, set_display_power
 from agent_network import IfConfig, NetworkError, NetworkState, validate_printer, validate_static
@@ -378,6 +381,7 @@ class AgentWindow:
 
     def _fill_side(self) -> None:
         cfg = self._lan if self.mode == 'lan' else self._wlan
+        was_filling = self._filling
         self._filling = True
         try:
             self.printer_net_var.set(bool(cfg.printer_net))
@@ -388,7 +392,7 @@ class AgentWindow:
             self.dns_var.set(cfg.dns)
             self._layout_fields()
         finally:
-            self._filling = False
+            self._filling = was_filling
 
     def _snapshot(self) -> tuple:
         self._stash()
@@ -515,6 +519,10 @@ class AgentWindow:
         finally:
             self._filling = False
 
+    def _current_network_state(self) -> NetworkState:
+        self._stash()
+        return NetworkState(lan=self._lan, wlan=self._wlan, ssid=self._ssid)
+
     def show_wlan(self) -> None:
         if self.mode != 'wlan':
             return
@@ -554,7 +562,7 @@ class AgentWindow:
     def _back_from_wlan(self) -> None:
         self._show(self.settings_page)
 
-    def _validate_network(self, state: NetworkState) -> str:
+    def _validate_network(self, state: NetworkState, *, require_wlan_for_printer: bool = True) -> str:
         lan = state.lan
         wlan = state.wlan
         if lan.printer_net:
@@ -562,7 +570,7 @@ class AgentWindow:
                 validate_printer(lan.ip, lan.mask)
             except NetworkError as exc:
                 return str(exc)
-            if wlan.is_empty():
+            if require_wlan_for_printer and wlan.is_empty():
                 return 'Für das Druckernetz braucht das WLAN einen Zugang.'
         elif not lan.is_empty() and not lan.dhcp:
             try:
@@ -585,8 +593,14 @@ class AgentWindow:
         self.save_btn.configure(state=state)
         self.load_btn.configure(state=state)
 
-    def _apply_env_network(self, net) -> None:
+    def _apply_env_network(self, net, *, prefer_lan: bool = False) -> None:
+        if prefer_lan or (lan_configured(net.state.lan) and self.mode != 'lan'):
+            self.mode = 'lan'
+        elif wlan_configured(net.state.wlan, net.state.ssid) and not lan_configured(net.state.lan):
+            self.mode = 'wlan'
         self._apply_state(net.state)
+        # Modus-Buttons und LAN-Checkbox (Druckernetz) explizit aktualisieren.
+        self._set_mode(self.mode)
         self.pass_var.set(net.password)
         if net.state.ssid:
             self._set_message(f'WLAN: {net.state.ssid}', MUTED)
@@ -595,19 +609,33 @@ class AgentWindow:
         if self._busy:
             return
         try:
-            net = load_network_config(self.context.env_path)
+            loaded = load_network_config(self.context.env_path)
         except OSError as exc:
             self._set_message(str(exc), BAD)
             return
-        self._apply_env_network(net)
-        state = net.state
-        password = net.password
-        reason = self._validate_network(state)
+        file_has_lan = lan_configured(loaded.state.lan)
+        file_has_wlan = wlan_configured(loaded.state.wlan, loaded.state.ssid)
+        if not file_has_lan and not file_has_wlan:
+            self._set_message('Keine Netzwerte in der Datei.', MUTED)
+            return
+        # Formular: gesetzte Env-Seiten mergen, Rest (z. B. WLAN) behalten.
+        display = merge_network_config(
+            loaded,
+            self._current_network_state(),
+            self.pass_var.get(),
+        )
+        self._apply_env_network(display, prefer_lan=file_has_lan)
+        # Anwenden: nur Seiten aus der Datei; leere Seite = unveraendert.
+        apply_state = NetworkState(
+            lan=loaded.state.lan if file_has_lan else IfConfig(),
+            wlan=loaded.state.wlan if file_has_wlan else IfConfig(),
+            ssid=loaded.state.ssid if file_has_wlan else '',
+        )
+        password = loaded.password if file_has_wlan else ''
+        # Beim Laden: fehlendes WLAN in der Datei = bestehendes WLAN bleibt.
+        reason = self._validate_network(apply_state, require_wlan_for_printer=False)
         if reason:
             self._set_message(reason, BAD)
-            return
-        if state.lan.is_empty() and state.wlan.is_empty():
-            self._set_message('Keine Netzwerte in der Datei.', MUTED)
             return
         self._set_net_busy(True)
         self._set_message('Wird angewendet …', MUTED)
@@ -616,7 +644,7 @@ class AgentWindow:
             allowed, deny = self.context.backend.can_apply()
             if not allowed:
                 return deny, None
-            self.context.backend.apply(state, password)
+            self.context.backend.apply(apply_state, password)
             try:
                 fresh = self.context.backend.read()
             except NetworkError:
