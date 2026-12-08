@@ -154,13 +154,15 @@ Das Fenster ist 320x240. Unter Einstellungen liegen Server-URL, Token,
 LAN/WLAN, eine DHCP-Checkbox, IP-Adresse, Subnetzmaske, Gateway und
 DNS-Server. Bei WLAN oeffnet "Netze" die SSID-Liste. Auf LAN gibt es
 zusaetzlich „Druckernetz“: dann nur IP und Maske, ohne Standardroute,
-fuer Drucker hinter dem Rechner. WLAN bleibt in dem Fall der Weg ins Buero. Ist DHCP an, zeigen die Adressfelder die
-vom Netz erhaltenen Werte und lassen sich nicht ändern. Beide Anschlüsse
-bleiben aktiv; eine leere Seite wird nicht verbunden. Speichern schreibt
-den BIS-Zugang in
-die `.env` und setzt die ausgefuellten Anschlüsse. Dafuer muss die App
-als Administrator gestartet werden. Ohne diese Rechte bleibt der Druck
-nutzbar, das Netzwerk wird nicht geaendert.
+fuer Drucker hinter dem Rechner. WLAN bleibt in dem Fall der Weg ins Buero.
+Ist DHCP an, zeigen die Adressfelder die vom Netz erhaltenen Werte und
+lassen sich nicht ändern. Beide Anschlüsse bleiben aktiv; eine leere
+Seite wird nicht verbunden. Netzwerte koennen auch in der `.env`
+stehen (`WLAN_SSID`, `WLAN_PASSWORD`, `LAN_*`, …); **Laden** liest sie
+und wendet sie an. **Speichern** schreibt Zugang und Netz zurück in die
+`.env` und setzt die Anschlüsse. Dafuer muss die App als Administrator
+gestartet werden. Ohne diese Rechte bleibt der Druck nutzbar, das
+Netzwerk wird nicht geaendert.
 
 ### Raspberry Pi (Watterott RPi-Display)
 
@@ -184,12 +186,12 @@ Autostart in der Desktop-Sitzung, nicht als systemd-Dienst (der Dienst
 oeffnet kein Fenster und sperrt das Fenster). Die `.desktop`-Datei setzt
 `BIS_FULLSCREEN=1` selbst und startet
 `bis-print-agent-start.sh`. Das Skript wartet auf Route und NTP, bevor
-das Fenster aufgeht. Netzwerk speichern geht ueber NetworkManager
-(`nmcli`). Der Desktop-Benutzer braucht dafuer
-die Polkit-Berechtigung; der Prozess laeuft nicht als root. LAN setzt die
-statische Adresse auf Ethernet und trennt WLAN. WLAN verbindet die
-gewaehlte SSID und setzt dort die statische Adresse. Der Pi 2 hat kein
-eingebautes WLAN.
+das Fenster aufgeht. Netzwerk speichern und **Laden** aus der Env gehen
+ueber NetworkManager (`nmcli`). Der Desktop-Benutzer braucht dafuer die
+Polkit-Berechtigung; der Prozess laeuft nicht als root. LAN und WLAN
+bleiben gleichzeitig aktiv (`bis-lan` / `bis-wlan`). Eine
+`wpa_supplicant.conf` auf der Boot-Partition greift unter NetworkManager
+nicht. Der Pi 2 hat kein eingebautes WLAN.
 
 ## 5. Betrieb / Troubleshooting
 

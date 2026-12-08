@@ -8,7 +8,13 @@ import tkinter as tk
 import tkinter.font as tkfont
 from urllib.parse import urlparse
 
-from agent_config import AgentConfig, is_base_url, save_connection
+from agent_config import (
+    AgentConfig,
+    is_base_url,
+    load_network_config,
+    save_connection,
+    save_network,
+)
 from agent_display import IdleBlank, set_display_power
 from agent_network import IfConfig, NetworkError, NetworkState, validate_printer, validate_static
 
@@ -171,11 +177,13 @@ class AgentWindow:
     def show_settings(self) -> None:
         self._fill_connection()
         self._show(self.settings_page)
+        if self._busy:
+            return
         snapshot = self._snapshot()
         self._set_message('Netzwerk wird gelesen …', MUTED)
 
         def done(state, error):
-            if self._snapshot() != snapshot:
+            if self._busy or self._snapshot() != snapshot:
                 if self.msg_var.get() == 'Netzwerk wird gelesen …':
                     self._set_message('', MUTED)
                 return
@@ -268,6 +276,8 @@ class AgentWindow:
         tk.Button(buttons, text='Zurück', font=self.font, command=self.show_status).pack(side='left', ipady=2)
         self.netze_btn = tk.Button(buttons, text='Netze', font=self.font, command=self.show_wlan)
         self.netze_btn.pack(side='left', padx=4, ipady=2)
+        self.load_btn = tk.Button(buttons, text='Laden', font=self.font, command=self.load_from_env)
+        self.load_btn.pack(side='left', padx=4, ipady=2)
         self.save_btn = tk.Button(
             buttons, text='Speichern', font=self.font_b, command=self.save,
             bg=ACCENT, fg='white', activebackground=ACCENT, activeforeground='white',
@@ -544,6 +554,91 @@ class AgentWindow:
     def _back_from_wlan(self) -> None:
         self._show(self.settings_page)
 
+    def _validate_network(self, state: NetworkState) -> str:
+        lan = state.lan
+        wlan = state.wlan
+        if lan.printer_net:
+            try:
+                validate_printer(lan.ip, lan.mask)
+            except NetworkError as exc:
+                return str(exc)
+            if wlan.is_empty():
+                return 'Für das Druckernetz braucht das WLAN einen Zugang.'
+        elif not lan.is_empty() and not lan.dhcp:
+            try:
+                validate_static(lan.ip, lan.mask, lan.gateway, lan.dns)
+            except NetworkError as exc:
+                return str(exc)
+        if not wlan.is_empty():
+            if not wlan.dhcp:
+                try:
+                    validate_static(wlan.ip, wlan.mask, wlan.gateway, wlan.dns)
+                except NetworkError as exc:
+                    return str(exc)
+            if not state.ssid:
+                return 'Bitte ein WLAN wählen.'
+        return ''
+
+    def _set_net_busy(self, busy: bool) -> None:
+        self._busy = busy
+        state = 'disabled' if busy else 'normal'
+        self.save_btn.configure(state=state)
+        self.load_btn.configure(state=state)
+
+    def _apply_env_network(self, net) -> None:
+        self._apply_state(net.state)
+        self.pass_var.set(net.password)
+        if net.state.ssid:
+            self._set_message(f'WLAN: {net.state.ssid}', MUTED)
+
+    def load_from_env(self) -> None:
+        if self._busy:
+            return
+        try:
+            net = load_network_config(self.context.env_path)
+        except OSError as exc:
+            self._set_message(str(exc), BAD)
+            return
+        self._apply_env_network(net)
+        state = net.state
+        password = net.password
+        reason = self._validate_network(state)
+        if reason:
+            self._set_message(reason, BAD)
+            return
+        if state.lan.is_empty() and state.wlan.is_empty():
+            self._set_message('Keine Netzwerte in der Datei.', MUTED)
+            return
+        self._set_net_busy(True)
+        self._set_message('Wird angewendet …', MUTED)
+
+        def work():
+            allowed, deny = self.context.backend.can_apply()
+            if not allowed:
+                return deny, None
+            self.context.backend.apply(state, password)
+            try:
+                fresh = self.context.backend.read()
+            except NetworkError:
+                fresh = None
+            return '', fresh
+
+        def done(result, error):
+            self._set_net_busy(False)
+            if error is not None:
+                self._set_message(str(error), BAD)
+                return
+            text, fresh = result if isinstance(result, tuple) else (result, None)
+            if fresh is not None:
+                self._apply_state(fresh)
+            if text:
+                self._set_message(text, BAD)
+                return
+            self.pass_var.set('')
+            self._set_message('Aus Datei angewendet.', OK)
+
+        self._run_bg(work, done)
+
     def save(self) -> None:
         if self._busy:
             return
@@ -557,41 +652,19 @@ class AgentWindow:
             self._set_message('Token fehlt.', BAD)
             return
         self._stash()
-        lan = self._lan
-        wlan = self._wlan
-        if lan.printer_net:
-            try:
-                validate_printer(lan.ip, lan.mask)
-            except NetworkError as exc:
-                self._set_message(str(exc), BAD)
-                return
-            if wlan.is_empty():
-                self._set_message('Für das Druckernetz braucht das WLAN einen Zugang.', BAD)
-                return
-        elif not lan.is_empty() and not lan.dhcp:
-            try:
-                validate_static(lan.ip, lan.mask, lan.gateway, lan.dns)
-            except NetworkError as exc:
-                self._set_message(str(exc), BAD)
-                return
-        if not wlan.is_empty():
-            if not wlan.dhcp:
-                try:
-                    validate_static(wlan.ip, wlan.mask, wlan.gateway, wlan.dns)
-                except NetworkError as exc:
-                    self._set_message(str(exc), BAD)
-                    return
-            if not self._ssid:
-                self._set_message('Bitte ein WLAN wählen.', BAD)
-                return
-        state = NetworkState(lan=lan, wlan=wlan, ssid=self._ssid)
+        state = NetworkState(lan=self._lan, wlan=self._wlan, ssid=self._ssid)
+        reason = self._validate_network(state)
+        if reason:
+            self._set_message(reason, BAD)
+            return
         password = self.pass_var.get()
-        self._busy = True
-        self.save_btn.configure(state='disabled')
+        persist_password = password if password else None
+        self._set_net_busy(True)
         self._set_message('Wird gespeichert …', MUTED)
 
         def work():
             save_connection(self.context.env_path, url, token)
+            save_network(self.context.env_path, state, persist_password)
             cfg = AgentConfig(
                 base_url=url,
                 token=token,
@@ -601,9 +674,9 @@ class AgentWindow:
                 fullscreen=self.context.config.fullscreen,
             )
             self.context.replace_config(cfg)
-            allowed, reason = self.context.backend.can_apply()
+            allowed, deny = self.context.backend.can_apply()
             if not allowed:
-                return reason, None
+                return deny, None
             self.context.backend.apply(state, password)
             try:
                 fresh = self.context.backend.read()
@@ -612,8 +685,7 @@ class AgentWindow:
             return '', fresh
 
         def done(result, error):
-            self._busy = False
-            self.save_btn.configure(state='normal')
+            self._set_net_busy(False)
             if error is None or isinstance(error, NetworkError):
                 self.token_var.set('')
                 self.context.ensure_loop()

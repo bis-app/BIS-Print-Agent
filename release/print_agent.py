@@ -23,6 +23,9 @@ ueberschreibbar mit BIS_ENV_FILE):
     HEARTBEAT_EVERY   Heartbeat-Intervall in Sekunden (Default: 60)
     LOG_FILE          optional, Pfad fuer eine Log-Datei
     BIS_FULLSCREEN    1 = Vollbild (Raspberry Pi), sonst Fenster 320x240
+    WLAN_SSID / WLAN_PASSWORD / WLAN_DHCP / WLAN_IP / …
+    LAN_DHCP / LAN_IP / LAN_MASK / LAN_PRINTER_NET / …
+                      Netzwerte; in der UI mit "Laden" anwenden
 
 Die Module agent_*.py liegen neben diesem Skript. Sie heissen nicht config.py,
 damit sie das config-Paket der BIS-App nicht verdecken.

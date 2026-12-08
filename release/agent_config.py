@@ -8,11 +8,29 @@ from pathlib import Path
 from typing import Mapping
 from urllib.parse import urlparse
 
+from agent_network import IfConfig, NetworkState
+
 # Auf dem Raspberry Pi liegt die Datei auf der Boot-Partition (FAT32), damit
 # sie unter Windows ohne Zusatztools editierbar ist.
 BOOT_ENV_CANDIDATES = (
     Path('/boot/firmware/bis-print-agent.env'),
     Path('/boot/bis-print-agent.env'),
+)
+
+NETWORK_KEYS = (
+    'WLAN_SSID',
+    'WLAN_PASSWORD',
+    'WLAN_DHCP',
+    'WLAN_IP',
+    'WLAN_MASK',
+    'WLAN_GATEWAY',
+    'WLAN_DNS',
+    'LAN_DHCP',
+    'LAN_IP',
+    'LAN_MASK',
+    'LAN_GATEWAY',
+    'LAN_DNS',
+    'LAN_PRINTER_NET',
 )
 
 
@@ -28,6 +46,12 @@ class AgentConfig:
     @property
     def ready(self) -> bool:
         return bool(self.base_url and self.token)
+
+
+@dataclass(frozen=True)
+class NetworkFileConfig:
+    state: NetworkState
+    password: str
 
 
 def resolve_env_path(client_dir: Path) -> Path:
@@ -101,15 +125,73 @@ def _quote_env(value: str) -> str:
     return value
 
 
-def save_connection(path: Path, base_url: str, token: str) -> None:
-    """BIS_BASE_URL und BIS_AGENT_TOKEN schreiben, uebrige Zeilen behalten."""
-    if '\n' in base_url or '\r' in base_url or '\n' in token or '\r' in token:
-        raise ValueError('Zugang enthaelt einen Zeilenumbruch.')
-    text = path.read_text(encoding='utf-8') if path.exists() else ''
+def _file_vals(path: Path) -> dict[str, str]:
+    if not path.exists():
+        return {}
+    return parse_env_lines(path.read_text(encoding='utf-8'))
+
+
+def _if_from_vals(vals: dict[str, str], prefix: str) -> IfConfig:
+    printer = _as_bool(vals.get(f'{prefix}_PRINTER_NET', '')) if prefix == 'LAN' else False
+    if printer:
+        return IfConfig(
+            ip=vals.get(f'{prefix}_IP', '').strip(),
+            mask=vals.get(f'{prefix}_MASK', '').strip(),
+            printer_net=True,
+        )
+    return IfConfig(
+        dhcp=_as_bool(vals.get(f'{prefix}_DHCP', '')),
+        ip=vals.get(f'{prefix}_IP', '').strip(),
+        mask=vals.get(f'{prefix}_MASK', '').strip(),
+        gateway=vals.get(f'{prefix}_GATEWAY', '').strip(),
+        dns=vals.get(f'{prefix}_DNS', '').strip(),
+    )
+
+
+def load_network_config(path: Path) -> NetworkFileConfig:
+    """LAN/WLAN inkl. SSID und Passwort aus der Env-Datei lesen."""
+    vals = _file_vals(path)
+    return NetworkFileConfig(
+        state=NetworkState(
+            lan=_if_from_vals(vals, 'LAN'),
+            wlan=_if_from_vals(vals, 'WLAN'),
+            ssid=vals.get('WLAN_SSID', '').strip(),
+        ),
+        password=vals.get('WLAN_PASSWORD', ''),
+    )
+
+
+def _bool_env(value: bool) -> str:
+    return '1' if value else '0'
+
+
+def _network_updates(state: NetworkState, password: str | None) -> dict[str, str]:
+    lan = state.lan
+    wlan = state.wlan
     updates = {
-        'BIS_BASE_URL': base_url.strip().rstrip('/'),
-        'BIS_AGENT_TOKEN': token.strip(),
+        'WLAN_SSID': state.ssid.strip(),
+        'WLAN_DHCP': _bool_env(bool(wlan.dhcp) and not wlan.printer_net),
+        'WLAN_IP': wlan.ip.strip(),
+        'WLAN_MASK': wlan.mask.strip(),
+        'WLAN_GATEWAY': '' if wlan.printer_net else wlan.gateway.strip(),
+        'WLAN_DNS': '' if wlan.printer_net else wlan.dns.strip(),
+        'LAN_DHCP': _bool_env(bool(lan.dhcp) and not lan.printer_net),
+        'LAN_IP': lan.ip.strip(),
+        'LAN_MASK': lan.mask.strip(),
+        'LAN_GATEWAY': '' if lan.printer_net else lan.gateway.strip(),
+        'LAN_DNS': '' if lan.printer_net else lan.dns.strip(),
+        'LAN_PRINTER_NET': _bool_env(bool(lan.printer_net)),
     }
+    if password is not None:
+        updates['WLAN_PASSWORD'] = password
+    return updates
+
+
+def _update_env_keys(path: Path, updates: dict[str, str], preferred_order: tuple[str, ...] = ()) -> None:
+    for value in updates.values():
+        if '\n' in value or '\r' in value:
+            raise ValueError('Wert enthaelt einen Zeilenumbruch.')
+    text = path.read_text(encoding='utf-8') if path.exists() else ''
     seen: set[str] = set()
     out: list[str] = []
     for raw in text.splitlines():
@@ -123,7 +205,8 @@ def save_connection(path: Path, base_url: str, token: str) -> None:
             seen.add(key)
         else:
             out.append(raw)
-    missing = [key for key in ('BIS_BASE_URL', 'BIS_AGENT_TOKEN') if key not in seen]
+    missing = [key for key in preferred_order if key in updates and key not in seen]
+    missing += [key for key in updates if key not in seen and key not in missing]
     if missing and out and out[-1] != '':
         out.append('')
     for key in missing:
@@ -135,3 +218,24 @@ def save_connection(path: Path, base_url: str, token: str) -> None:
             path.chmod(0o600)
         except OSError:
             pass
+
+
+def save_connection(path: Path, base_url: str, token: str) -> None:
+    """BIS_BASE_URL und BIS_AGENT_TOKEN schreiben, uebrige Zeilen behalten."""
+    _update_env_keys(
+        path,
+        {
+            'BIS_BASE_URL': base_url.strip().rstrip('/'),
+            'BIS_AGENT_TOKEN': token.strip(),
+        },
+        preferred_order=('BIS_BASE_URL', 'BIS_AGENT_TOKEN'),
+    )
+
+
+def save_network(path: Path, state: NetworkState, password: str | None = None) -> None:
+    """LAN/WLAN in die Env schreiben. password=None belaesst WLAN_PASSWORD."""
+    _update_env_keys(
+        path,
+        _network_updates(state, password),
+        preferred_order=NETWORK_KEYS,
+    )

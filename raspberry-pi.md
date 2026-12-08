@@ -200,12 +200,25 @@ In `bis-print-agent.env` eintragen:
 BIS_BASE_URL=https://bis.example.com
 BIS_AGENT_TOKEN=der-token-aus-dem-admin
 BIS_FULLSCREEN=1
+
+# WLAN zum Büro (DHCP). Eine wpa_supplicant.conf auf der Boot-Partition
+# greift unter NetworkManager nicht; Einstellungen -> Laden anwenden.
+WLAN_SSID=Buero-WLAN
+WLAN_PASSWORD=geheim
+WLAN_DHCP=1
+
+# LAN nur als Druckernetz (IP+Maske, keine Standardroute)
+LAN_PRINTER_NET=1
+LAN_IP=192.168.50.1
+LAN_MASK=255.255.255.0
 ```
 
 Die URL ohne Pfad am Ende. Der Token erscheint im BIS nur einmal
 (`Adminbereich -> Druck-Agents`). Speichern aus den Einstellungen im
-Fenster schreibt in dieselbe Datei. Auf der Boot-Partition gelten keine
-Unix-Rechte wie `chmod 600`; die Karte physisch schuetzen.
+Fenster schreibt Zugang und Netzwerte in dieselbe Datei. **Laden** liest
+die Netzschlüssel aus der Datei und setzt sie über NetworkManager.
+Auf der Boot-Partition gelten keine Unix-Rechte wie `chmod 600`; die
+Karte physisch schuetzen (WLAN-Passwort liegt im Klartext).
 
 Den systemd-Dienst **nicht** einrichten. `bis-print-agent.service` startet
 den Agent ohne Fenster. Fenster und Dienst sperren sich gegenseitig; läuft
@@ -271,16 +284,20 @@ SSH-Login. Fehlt das Recht, meldet die Oberfläche beim Speichern
 „Keine Berechtigung, das Netzwerk zu ändern.“ Der Druck selbst läuft
 trotzdem, solange der Pi den Server und die Drucker erreicht.
 
-Statische Adresse und WLAN werden in den Einstellungen gespeichert.
-LAN und WLAN bleiben gleichzeitig aktiv. Leer (DHCP aus und keine IP)
-lässt den Anschluss unverändert. Ohne WLAN ist LAN der Anschluss ans Büro:
-DHCP oder IP, Maske, Gateway und DNS. Mit der Checkbox „Druckernetz“ ist
-LAN nur das Netz der Drucker am Pi (IP und Maske, keine Standardroute);
-WLAN trägt dann den Weg ins Büro. Der Zebra bekommt in diesem Netz eine
-feste Adresse, als Gateway die LAN-Adresse des Pi. Im BIS steht dieselbe
-Drucker-IP. Der Server spricht den Drucker nicht selbst an. NAT ist nicht
-nötig. Dafür legt LAN das Profil `bis-lan` auf Ethernet und WLAN das Profil
-`bis-wlan` an. Root ist dafür nicht nötig.
+Statische Adresse und WLAN stehen in `bis-print-agent.env` und werden in
+den Einstellungen mit **Laden** angewendet oder mit **Speichern**
+zurückgeschrieben. LAN und WLAN bleiben gleichzeitig aktiv. Leer (DHCP
+aus und keine IP) lässt den Anschluss unverändert. Ohne WLAN ist LAN der
+Anschluss ans Büro: DHCP oder IP, Maske, Gateway und DNS. Mit
+`LAN_PRINTER_NET=1` bzw. der Checkbox „Druckernetz“ ist LAN nur das Netz
+der Drucker am Pi (IP und Maske, keine Standardroute); WLAN trägt dann
+den Weg ins Büro. Der Zebra bekommt in diesem Netz eine feste Adresse,
+als Gateway die LAN-Adresse des Pi. Im BIS steht dieselbe Drucker-IP.
+Der Server spricht den Drucker nicht selbst an. NAT ist nicht nötig.
+Dafür legt LAN das Profil `bis-lan` auf Ethernet und WLAN das Profil
+`bis-wlan` an. Root ist dafür nicht nötig. Eine manuelle
+`wpa_supplicant.conf` auf der SD-Karte wird von NetworkManager nicht
+ausgewertet.
 
 ## 6. Autostart
 
@@ -323,4 +340,5 @@ nach und startet das Fenster neu, wenn eine Desktop-Sitzung läuft. Sonst
 | Herzschlag bleibt aus | `curl -I` gegen die BIS-URL, Uhr mit `timedatectl` prüfen. |
 | Auftrag bleibt auf `leased` | Agent war weg. Nach 60 Sekunden setzt der Server den Auftrag auf `pending`. |
 | Auftrag auf `error` | Text unter `Adminbereich -> Druck-Queue`. „Erneut zustellen“ setzt ihn zurück. Drucker-IP und Port 9100 prüfen. |
-| Netzwerk lässt sich nicht speichern | Am Gerät angemeldet sein, nicht nur per SSH. `nmcli general permissions` muss `settings.modify.system: yes` zeigen. |
+| Netzwerk lässt sich nicht speichern/laden | Am Gerät angemeldet sein, nicht nur per SSH. `nmcli general permissions` muss `settings.modify.system: yes` zeigen. |
+| `wpa_supplicant.conf` auf der SD wirkt nicht | Aktuelles Image nutzt NetworkManager. Werte in `bis-print-agent.env` setzen und in den Einstellungen **Laden**. |
