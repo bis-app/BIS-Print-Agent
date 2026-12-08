@@ -167,32 +167,32 @@ Netzwerk wird nicht geaendert.
 
 ### Raspberry Pi (Watterott RPi-Display)
 
-Einrichtung fuer den Raspberry Pi 2 mit Watterott RPi-Display (2,8",
-320x240): [raspberry-pi.md](raspberry-pi.md).
+Zwei Installationswege:
 
-Das Display muss als normaler Bildschirm im Desktop erscheinen. Auf dem
+- **Lite-Kiosk (empfohlen auf Pi 3):** Raspberry Pi OS Lite, nur Xorg +
+  Openbox, kein Desktop.
+  Skript `install-pi-lite.sh`, Anleitung [raspberry-pi-lite.md](raspberry-pi-lite.md).
+- **Desktop (Pi 2 / bestehendes Desktop-Image):**
+  `install-pi.sh`, Anleitung [raspberry-pi.md](raspberry-pi.md).
+
+Das Display muss als normaler DRM-Bildschirm erscheinen. Auf dem
 aktuellen Raspberry Pi OS steht dafuer in `/boot/firmware/config.txt`:
 
 ```
 dtoverlay=watterott-display,drm,rotate=180,swapxy
 ```
 
-Installation und Update auf dem Pi uebernimmt `install-pi.sh`. Es holt den
-Ordner `release` von GitHub, legt den Agenten nach `/opt/bis-print-agent`
-und richtet den Autostart ein. URL und Token liegen auf dem Pi in
+Beide Skripte holen den Ordner `release` von GitHub, legen den Agenten nach
+`/opt/bis-print-agent` und richten den Autostart ein. URL und Token liegen in
 `/boot/firmware/bis-print-agent.env` (Boot-Partition, unter Windows editierbar).
-Schritte: [raspberry-pi.md](raspberry-pi.md).
 
-Autostart in der Desktop-Sitzung, nicht als systemd-Dienst (der Dienst
-oeffnet kein Fenster und sperrt das Fenster). Die `.desktop`-Datei setzt
-`BIS_FULLSCREEN=1` selbst und startet
-`bis-print-agent-start.sh`. Das Skript wartet auf Route und NTP, bevor
-das Fenster aufgeht. Netzwerk speichern und **Laden** aus der Env gehen
-ueber NetworkManager (`nmcli`). Der Desktop-Benutzer braucht dafuer die
-Polkit-Berechtigung; der Prozess laeuft nicht als root. LAN und WLAN
-bleiben gleichzeitig aktiv (`bis-lan` / `bis-wlan`). Eine
-`wpa_supplicant.conf` auf der Boot-Partition greift unter NetworkManager
-nicht. Der Pi 2 hat kein eingebautes WLAN.
+Nicht als systemd-Dienst `bis-print-agent.service` betreiben (kein Fenster,
+sperrt die UI). Die UI startet mit `BIS_FULLSCREEN=1` ueber
+`bis-print-agent-start.sh` (wartet kurz auf Route und NTP). Netzwerk
+**Laden**/**Speichern** laeuft ueber NetworkManager (`nmcli`) mit Polkit fuer
+den Kiosk-/Desktop-Benutzer. LAN und WLAN bleiben gleichzeitig aktiv
+(`bis-lan` / `bis-wlan`). Eine `wpa_supplicant.conf` auf der Boot-Partition
+greift unter NetworkManager nicht.
 
 ## 5. Betrieb / Troubleshooting
 

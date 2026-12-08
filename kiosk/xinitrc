@@ -1,0 +1,32 @@
+#!/bin/sh
+# Minimale X-Sitzung fuer den BIS Druck-Agenten (Raspberry Pi OS Lite).
+# Kein Desktop, kein Panel, keine Benachrichtigungen.
+
+xset s off
+xset -dpms
+xset s noblank
+
+# Mauszeiger ausblenden (Touch); ohne unclutter harmlos ueberspringen.
+if command -v unclutter >/dev/null 2>&1; then
+    unclutter -idle 0.3 -root &
+fi
+
+# D-Bus-Sitzung, falls pam/systemd noch keine gesetzt hat (nmcli/Polkit).
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-launch >/dev/null 2>&1; then
+    eval "$(dbus-launch --sh-syntax)"
+fi
+
+export BIS_FULLSCREEN=1
+
+# Schlanker Fenster-Manager: Fokus/Fullscreen ohne Desktop-Ballast.
+openbox --config-file "$HOME/.config/openbox/rc.xml" &
+ob_pid=$!
+sleep 0.5
+
+# Agent als Session-Hauptprozess: Ende -> X beendet -> Autologin startet neu.
+/opt/bis-print-agent/bis-print-agent-start.sh
+status=$?
+
+kill "$ob_pid" 2>/dev/null || true
+wait "$ob_pid" 2>/dev/null || true
+exit "$status"

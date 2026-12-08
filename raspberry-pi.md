@@ -1,5 +1,9 @@
 # Print-Agent auf Raspberry Pi 2 mit Watterott RPi-Display
 
+Desktop-Variante (Raspberry Pi OS **mit** Desktop). Für den schlankeren
+Kiosk auf **Pi 3 mit OS Lite** (Xorg + Openbox, ohne Benachrichtigungen):
+[raspberry-pi-lite.md](raspberry-pi-lite.md).
+
 Der Agent zeigt ein Fenster von **320×240** Punkten. Das Watterott
 RPi-Display (2,8", 320×240, resistiver Touch) passt darauf, wenn es als
 normaler Bildschirm im Desktop läuft. Tkinter zeichnet Buttons; ein rohes
@@ -33,8 +37,9 @@ X11-Layout ein.
 
 Im [Raspberry Pi Imager](https://www.raspberrypi.com/software/) das Image
 **Raspberry Pi OS (32-bit)** mit Desktop wählen (Debian 13 / Trixie).
-Nicht die Variante „Full“ (zu schwer für 1 GB RAM) und nicht „Lite“
-(kein Desktop, das Fenster kann nicht starten).
+Nicht die Variante „Full“ (zu schwer für 1 GB RAM). „Lite“ hier nicht
+wählen — dafür gibt es `install-pi-lite.sh` und
+[raspberry-pi-lite.md](raspberry-pi-lite.md).
 
 64-Bit bootet auf dem ursprünglichen Pi 2 (BCM2836) nicht. Nur die seltene
 Revision v1.2 (BCM2837) kann 64-Bit; 32-Bit ist für beide richtig.
