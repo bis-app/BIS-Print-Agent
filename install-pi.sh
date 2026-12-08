@@ -66,6 +66,45 @@ if [ ! -f "$BOOT_ENV" ]; then
         cp "$PREFIX/.env.example" "$BOOT_ENV"
     fi
 fi
+
+# Speichern aus dem Fenster laeuft als Desktop-Benutzer. Auf der FAT32-
+# Boot-Partition greifen Unix-Besitzer nicht; uid/gid beim Mount setzen.
+APP_UID="$(id -u "$APP_USER")"
+APP_GID="$(id -g "$APP_USER")"
+BOOT_MNT="$(dirname "$BOOT_ENV")"
+if findmnt -n -o FSTYPE "$BOOT_MNT" 2>/dev/null | grep -qiE 'vfat|msdos|fat'; then
+    if [ -f /etc/fstab ]; then
+        python3 - "$BOOT_MNT" "$APP_UID" "$APP_GID" <<'PY'
+import pathlib, re, sys
+mnt, uid, gid = sys.argv[1:4]
+path = pathlib.Path('/etc/fstab')
+text = path.read_text(encoding='utf-8')
+out = []
+changed = False
+for line in text.splitlines():
+    raw = line
+    stripped = line.strip()
+    if not stripped or stripped.startswith('#'):
+        out.append(raw)
+        continue
+    parts = stripped.split()
+    if len(parts) < 4 or parts[1] != mnt:
+        out.append(raw)
+        continue
+    opts = parts[3].split(',')
+    opts = [o for o in opts if not o.startswith('uid=') and not o.startswith('gid=')]
+    opts.extend([f'uid={uid}', f'gid={gid}'])
+    parts[3] = ','.join(opts)
+    out.append('\t'.join(parts))
+    changed = True
+if changed:
+    path.write_text('\n'.join(out) + '\n', encoding='utf-8')
+PY
+    fi
+    mount -o "remount,uid=${APP_UID},gid=${APP_GID}" "$BOOT_MNT" || true
+fi
+chown "$APP_USER:" "$BOOT_ENV" 2>/dev/null || true
+
 chmod +x "$PREFIX/bis-print-agent-start.sh"
 chown -R "$APP_USER:" "$PREFIX"
 

@@ -217,8 +217,9 @@ Die URL ohne Pfad am Ende. Der Token erscheint im BIS nur einmal
 (`Adminbereich -> Druck-Agents`). Speichern aus den Einstellungen im
 Fenster schreibt Zugang und Netzwerte in dieselbe Datei. **Laden** liest
 die Netzschlüssel aus der Datei und setzt sie über NetworkManager.
-Auf der Boot-Partition gelten keine Unix-Rechte wie `chmod 600`; die
-Karte physisch schuetzen (WLAN-Passwort liegt im Klartext).
+`install-pi.sh` mountet die Boot-Partition mit der UID des Desktop-
+Benutzers, damit Speichern aus dem Fenster funktioniert. Die Karte
+physisch schuetzen (WLAN-Passwort liegt im Klartext).
 
 Den systemd-Dienst **nicht** einrichten. `bis-print-agent.service` startet
 den Agent ohne Fenster. Fenster und Dienst sperren sich gegenseitig; läuft
@@ -341,4 +342,5 @@ nach und startet das Fenster neu, wenn eine Desktop-Sitzung läuft. Sonst
 | Auftrag bleibt auf `leased` | Agent war weg. Nach 60 Sekunden setzt der Server den Auftrag auf `pending`. |
 | Auftrag auf `error` | Text unter `Adminbereich -> Druck-Queue`. „Erneut zustellen“ setzt ihn zurück. Drucker-IP und Port 9100 prüfen. |
 | Netzwerk lässt sich nicht speichern/laden | Am Gerät angemeldet sein, nicht nur per SSH. `nmcli general permissions` muss `settings.modify.system: yes` zeigen. |
+| Speichern: `Permission denied` auf `bis-print-agent.env` | Datei gehört dem falschen Benutzer. Sofort: `sudo mount -o remount,uid=$(id -u),gid=$(id -g) /boot/firmware`. Dauerhaft: neues `install-pi.sh` ausführen. |
 | `wpa_supplicant.conf` auf der SD wirkt nicht | Aktuelles Image nutzt NetworkManager. Werte in `bis-print-agent.env` setzen und in den Einstellungen **Laden**. |
